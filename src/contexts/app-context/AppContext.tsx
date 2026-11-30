@@ -317,20 +317,23 @@ import authService from "services/authService";
 // Whose cart this browser holds: the logged-in token, or "guest"
 const currentCartOwner = (): string => authService.getToken() || "guest";
 
-// Cart lines keep the price from when they were added; replace it with the DB price.
-// shortcut: variant lines are skipped (pricing API ignores variants), extend the API to price them.
+// Cart lines keep the price and image link from when they were added; replace them with
+// the DB price and a fresh image link (saved links are signed and expire after 60 min).
+// shortcut: variant lines keep their price (pricing API ignores variants), extend the API to price them.
 const withLivePrices = async (cart: any[]): Promise<any[]> => {
- const lines = cart.filter((item) => item?.productId && !item.variantId);
+ const lines = cart.filter((item) => item?.productId);
  if (!authService.getToken() || lines.length === 0) return cart;
  try {
   const { data } = await axios.post("checkout/check/pricing", { orders: lines });
   const products: any[] = data?.products || [];
   return cart.map((item) => {
-   if (item.variantId) return item;
    const p = products.find((d) => String(d.product_id) === String(item.productId));
-   if (!p || p.price == null) return item;
+   if (!p) return item;
+   const imgUrl = p.image || item.imgUrl;
+   if (item.variantId || p.price == null) return { ...item, imgUrl };
    return {
     ...item,
+    imgUrl,
     price: parseFloat(p.price),
     discountPrice: p.discount_price ? parseFloat(p.discount_price) : null,
    };
