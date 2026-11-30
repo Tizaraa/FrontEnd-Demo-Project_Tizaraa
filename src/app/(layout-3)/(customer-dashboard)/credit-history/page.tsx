@@ -121,9 +121,20 @@ const STATUS_COLOR: Record<string, "primary" | "secondary" | "success" | "error"
 
 const ORDER_STATUS_LABEL: Record<string, string> = {
  pending: "Pending",
- processing: "Processing",
+ confirmed: "Pending",
+ processing: "Packed",
+ ready_for_pickup: "Ready for pickup",
+ shipped: "Packed",
  delivered: "Completed",
  cancelled: "Cancelled",
+};
+
+// Each status filter covers every backend status that reads the same to the
+// employee, so no order falls between the Pending / Packed / Delivered pills.
+const STATUS_FILTER_GROUP: Record<string, string[]> = {
+ pending: ["pending", "confirmed"],
+ processing: ["processing", "ready_for_pickup", "shipped"],
+ delivered: ["delivered"],
 };
 
 function fmtDateTime(value: string | null): string {
@@ -874,7 +885,7 @@ const Page = styled.div`
   max-width: 100%;
   overflow-x: auto;
   gap: 3px;
-  height: 44px;
+  min-height: 44px;
   padding: 4px;
   border-radius: 12px;
   background: ${({ theme }) => theme.tz.color.mist};
@@ -891,6 +902,21 @@ const Page = styled.div`
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+ }
+ .ch-seg button {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+ }
+ .ch-seg-total {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
  }
  .ch-seg button:hover {
   color: ${({ theme }) => theme.tz.color.ink};
@@ -1769,7 +1795,7 @@ export default function CreditHistoryPage() {
    purchaseOrders
     .flatMap((order) => order.items.map((item) => ({ order, item })))
     .filter(({ order, item }) => {
-     if (statusFilter !== "all" && order.order_status !== statusFilter) return false;
+     if (statusFilter !== "all" && !STATUS_FILTER_GROUP[statusFilter]?.includes(order.order_status)) return false;
      if (productFilter !== "all" && item.product_name !== productFilter) return false;
      return true;
     }),
@@ -1847,6 +1873,19 @@ export default function CreditHistoryPage() {
     : null;
 
  const purchaseTotal = purchaseItems.reduce((sum, { item }) => sum + num(item.total_price), 0);
+
+ // Total per status pill, under the current product filter, so each pill shows its own sum.
+ const statusTotals: Record<string, number> = { all: 0, pending: 0, processing: 0, delivered: 0 };
+ purchaseOrders.forEach((order) =>
+  order.items.forEach((item) => {
+   if (productFilter !== "all" && item.product_name !== productFilter) return;
+   const amount = num(item.total_price);
+   statusTotals.all += amount;
+   Object.entries(STATUS_FILTER_GROUP).forEach(([key, statuses]) => {
+    if (statuses.includes(order.order_status)) statusTotals[key] += amount;
+   });
+  })
+ );
 
  const STATUS_FILTER_LABEL: Record<string, string> = {
   pending: "Pending",
@@ -2182,6 +2221,7 @@ export default function CreditHistoryPage() {
           onClick={() => setStatusFilter(o.v)}
          >
           {o.l}
+          <small className="ch-seg-total">{currency(statusTotals[o.v])}</small>
          </button>
         ))}
        </div>
@@ -2275,7 +2315,9 @@ export default function CreditHistoryPage() {
           </tbody>
           <tfoot>
            <tr>
-            <td className="ch-tlabel" colSpan={3}>Total for this period</td>
+            <td className="ch-tlabel" colSpan={3}>
+             {statusFilter === "all" ? "Total for this period" : `${STATUS_FILTER_LABEL[statusFilter]} total`}
+            </td>
             <td className="num">{currency(purchaseTotal)}</td>
             <td colSpan={2} />
            </tr>
