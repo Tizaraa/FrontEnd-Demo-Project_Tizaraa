@@ -151,7 +151,8 @@ function monthBounds(monthValue: string): { from: string; to: string } {
  const [y, m] = monthValue.split("-").map(Number);
  const from = new Date(y, m - 1, 1);
  const to = new Date(y, m, 0);
- const iso = (d: Date) => d.toISOString().slice(0, 10);
+ // Local calendar date: toISOString() is UTC and shifts BD (UTC+6) midnight to the previous day.
+ const iso = (d: Date) => format(d, "yyyy-MM-dd");
  return { from: iso(from), to: iso(to) };
 }
 
