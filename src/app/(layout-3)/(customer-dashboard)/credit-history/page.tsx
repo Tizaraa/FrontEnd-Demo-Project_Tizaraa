@@ -135,6 +135,7 @@ const STATUS_FILTER_GROUP: Record<string, string[]> = {
  pending: ["pending", "confirmed"],
  processing: ["processing", "ready_for_pickup", "shipped"],
  delivered: ["delivered"],
+ cancelled: ["cancelled"],
 };
 
 function fmtDateTime(value: string | null): string {
@@ -1476,8 +1477,8 @@ export default function CreditHistoryPage() {
   if (from) params.from = from;
   if (to) params.to = to;
   const res = await axios.get(`corporate/${slug}/orders`, { params });
-  // A credit statement: cash-on-delivery orders never used credit
-  return (res.data?.data ?? []).filter((o: CorporateOrder) => o.payment_method !== "cod");
+  // A credit statement: only orders paid with corporate credit (COD or anything else never used credit)
+  return (res.data?.data ?? []).filter((o: CorporateOrder) => o.payment_method === "corporate_credit");
  };
 
  // Initial load: profile -> shop_slug -> credit summary + this month's purchases
@@ -1875,7 +1876,7 @@ export default function CreditHistoryPage() {
  const purchaseTotal = purchaseItems.reduce((sum, { item }) => sum + num(item.total_price), 0);
 
  // Total per status pill, under the current product filter, so each pill shows its own sum.
- const statusTotals: Record<string, number> = { all: 0, pending: 0, processing: 0, delivered: 0 };
+ const statusTotals: Record<string, number> = { all: 0, pending: 0, processing: 0, delivered: 0, cancelled: 0 };
  purchaseOrders.forEach((order) =>
   order.items.forEach((item) => {
    if (productFilter !== "all" && item.product_name !== productFilter) return;
@@ -1891,6 +1892,7 @@ export default function CreditHistoryPage() {
   pending: "Pending",
   processing: "Packed",
   delivered: "Delivered",
+  cancelled: "Cancelled",
  };
  const hasRange = Boolean(purchaseDateFrom || purchaseDateTo);
  const activeFilters: { key: string; label: string; clear: () => void }[] = [];
@@ -2211,6 +2213,7 @@ export default function CreditHistoryPage() {
          { v: "pending", l: "Pending" },
          { v: "processing", l: "Packed" },
          { v: "delivered", l: "Delivered" },
+         { v: "cancelled", l: "Cancelled" },
         ].map((o) => (
          <button
           key={o.v}
