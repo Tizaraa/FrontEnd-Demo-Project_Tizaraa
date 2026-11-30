@@ -172,6 +172,7 @@ import Typography, { Span } from "../Typography";
 import Categories from "../categories/Categories";
 import StyledNavbar from "./styles";
 import navbarNavigations from "@data/navbarNavigations";
+import authService from "services/authService";
 import { FaGlobe, FaStore, FaUser } from "react-icons/fa";
 import { FaLocationPin } from "react-icons/fa6";
 import { usePathname } from "next/navigation";
@@ -203,7 +204,10 @@ export default function Navbar({ navListOpen }: NavbarProps) {
  // Active corporate employees get a shortcut to their own shop; null hides it.
  // Re-read on route change so it follows login and logout.
  const [corporateShopHref, setCorporateShopHref] = useState<string | null>(null);
+ // Signed-in users already have an account, so the "User Registration" button is hidden.
+ const [isLoggedIn, setIsLoggedIn] = useState(false);
  useEffect(() => {
+  setIsLoggedIn(Boolean(authService.getToken()));
   try {
    setCorporateShopHref(corporateHomeFor(JSON.parse(localStorage.getItem("userInfo") || "{}")));
   } catch {
@@ -393,7 +397,7 @@ export default function Navbar({ navListOpen }: NavbarProps) {
     </FlexBox>
 
     <FlexBox style={{ display: "flex", alignItems: "center" }}>
-     {navbarNavigations.map((navItem) => (
+     {navbarNavigations.filter((navItem) => !(isLoggedIn && navItem.url === "/signup")).map((navItem) => (
       <Button
        key={navItem.title}
        className="nav-action nav-action--cta"
