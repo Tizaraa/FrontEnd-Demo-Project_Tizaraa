@@ -10,7 +10,9 @@ export default function SetUser() {
  useEffect(() => {
   if (typeof window !== "undefined" && profile?.profile) {
     localStorage.setItem("userInfo",JSON.stringify(profile?.profile))
-  }   
+    // Header/sidebar read userInfo once on mount; tell them the server copy arrived
+    window.dispatchEvent(new Event("userinfo:updated"))
+  }
  }, [profile]);
 
  return null

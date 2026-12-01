@@ -450,6 +450,20 @@ export default function DashboardNavigation() {
   }
  }, [pathname]); // Add pathname as a dependency to re-check when route changes
 
+ // Avatar/name: pick up the server copy SetUser or a profile save writes after mount
+ useEffect(() => {
+  const refreshUser = () => {
+   try {
+    const userInfo = JSON.parse(localStorage.getItem("userInfo") || "{}");
+    setUser({ name: userInfo?.name, email: userInfo?.email, image: userInfo?.image });
+   } catch {
+    // keep the current user
+   }
+  };
+  window.addEventListener("userinfo:updated", refreshUser);
+  return () => window.removeEventListener("userinfo:updated", refreshUser);
+ }, []);
+
  // Glide the highlight to the current page's item
  useLayoutEffect(() => {
   const panel = panelRef.current;
