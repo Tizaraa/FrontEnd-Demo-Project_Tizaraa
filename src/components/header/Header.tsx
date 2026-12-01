@@ -40,7 +40,7 @@ export default function Header({ isFixed, className }: HeaderProps) {
  useEffect(() => {
   setIsLoggedIn(authService.isAuthenticated());
 
-  if (typeof window !== "undefined") {
+  const readUserInfo = () => {
    const storedUserInfo = localStorage.getItem("userInfo");
    if (storedUserInfo) {
     try {
@@ -50,7 +50,11 @@ export default function Header({ isFixed, className }: HeaderProps) {
      setUserInfo(null);
     }
    }
-  }
+  };
+  readUserInfo();
+  // SetUser / profile save refresh userInfo from the server after mount
+  window.addEventListener("userinfo:updated", readUserInfo);
+  return () => window.removeEventListener("userinfo:updated", readUserInfo);
  }, []);
 
  useEffect(() => {

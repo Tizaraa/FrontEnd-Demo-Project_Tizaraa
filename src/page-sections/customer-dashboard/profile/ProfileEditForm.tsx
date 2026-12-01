@@ -1045,12 +1045,22 @@ export default function ProfileEditForm() {
   }
 
   try {
-   await axios.post(UPDATE_API_URL, formData, {
+   const res = await axios.post(UPDATE_API_URL, formData, {
     headers: {
      Authorization: `Bearer ${authtoken}`,
      "Content-Type": "multipart/form-data",
     },
    });
+   // Keep the cached userInfo (header/sidebar avatar) in step with the server
+   if (res.data?.profile) {
+    try {
+     const stored = JSON.parse(localStorage.getItem("userInfo") || "{}");
+     localStorage.setItem("userInfo", JSON.stringify({ ...stored, ...res.data.profile }));
+     window.dispatchEvent(new Event("userinfo:updated"));
+    } catch {
+     // bad cached JSON: SetUser rewrites it on next fetch
+    }
+   }
    toast.success("Profile updated successfully!", {
     position: "top-right",
    });
