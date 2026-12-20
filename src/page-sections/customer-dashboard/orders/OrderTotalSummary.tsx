@@ -585,6 +585,11 @@ export default function OrderTotalSummary({ order, details, shopName }: Props) {
  const isDue = /unpaid|due|partial|pending/i.test(payStatus);
  const payTone = isPaid ? "is-paid" : isDue ? "is-due" : "";
  const method = methodInfo(order?.Order?.payment_method);
+ // Online order cancelled/returned but SSLCommerz has not confirmed the refund yet (status is still "paid").
+ const refundPending =
+  isPaid &&
+  method.label === "Online payment" &&
+  (cancelledCount + returnedCount > 0 || /cancel|return/i.test(order?.Order?.order_status ?? ""));
  const itemQty = items.reduce((n, it) => n + Number(it.quantity ?? 0), 0);
 
  return (
@@ -634,7 +639,7 @@ export default function OrderTotalSummary({ order, details, shopName }: Props) {
      </svg>
     </span>
     <div className="ts-status-text">
-     <small>{isPaid ? "Paid" : isDue ? (method.cod ? "Pay on delivery" : "Payment due") : payStatus}</small>
+     <small>{refundPending ? "Refund processing" : isPaid ? "Paid" : isDue ? (method.cod ? "Pay on delivery" : "Payment due") : payStatus}</small>
      <strong aria-label={currency(total)}>{currency(shownTotal)}</strong>
     </div>
     <span className="ts-method">
