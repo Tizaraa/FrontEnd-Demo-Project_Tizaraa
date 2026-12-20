@@ -334,7 +334,8 @@ export default function CorporatePickupToken({ orderId, invoiceNo }: Props) {
     ctx.textAlign = "right";
     ctx.fillText(`#${invoiceNo}`, width - padding, currentY);
 
-    if (tokenData?.isCod || tokenData?.paymentMethod === "cod") {
+    const isOnline = tokenData?.paymentMethod === "sslcommerz";
+    if (tokenData?.isCod || tokenData?.paymentMethod === "cod" || isOnline) {
       currentY += 20;
       ctx.textAlign = "left";
       ctx.fillStyle = "#000000";
@@ -342,7 +343,7 @@ export default function CorporatePickupToken({ orderId, invoiceNo }: Props) {
       ctx.fillStyle = "#000000";
       ctx.font = "bold 13px monospace, sans-serif";
       ctx.textAlign = "right";
-      ctx.fillText("Cash on Delivery (COD)", width - padding, currentY);
+      ctx.fillText(isOnline ? "Paid online" : "Cash on Delivery (COD)", width - padding, currentY);
       ctx.font = "12px monospace, sans-serif";
     }
 
