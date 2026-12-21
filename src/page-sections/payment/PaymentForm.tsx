@@ -395,10 +395,10 @@ export default function PaymentForm() {
 
    // Online payment: initiate SSLCommerz gateway
    if (orders.length === 0) throw new Error("No orders created.");
-   const orderId = orders[0].order_id;
 
+   // One order per seller — pay for all of them in one go
    const payRes = await axios.post("pay-via-ajax", {
-    order_id: orderId,
+    order_ids: orders.map((o: any) => o.order_id),
     gateway: "sslcommerz",
    });
 

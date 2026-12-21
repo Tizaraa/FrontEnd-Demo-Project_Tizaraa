@@ -1041,110 +1041,10 @@ export default function CorporatePaymentForm({
 
   let cart = cartData;
 
-  if (paymentMethod === "2") {
-   try {
-    const response = await axios.post(`pay-via-ajax`, {
-     user_id: userinfo?.id,
-     seller_id: cartData[0]?.sellerId,
-     cus_name: userShippingdata?.shipping_name || userShippingdata?.name,
-     cus_email: userinfo?.email,
-     cus_phone: userShippingdata?.shipping_contact || userShippingdata?.phone,
-     province_id:
-      userShippingdata?.shipping_province || userShippingdata?.province_id,
-     city_id: userShippingdata?.shipping_city || userShippingdata?.city_id,
-     area_id: userShippingdata?.shipping_area || userShippingdata?.area_id,
-     house_level:
-      userShippingdata?.selectedLandmark || userShippingdata?.landmark,
-     delivery_charge: savedShipping || 0,
-     cus_add1: userShippingdata?.shipping_address1 || userShippingdata?.address,
-     currency: "BDT",
-     total_amount: total_ammount,
-     advance_payment_percent: advance_payment_percent,
-     productType: productType,
-     payment_type: paymentMethod,
-     payment_method: paymentMethod,
-    });
-    // console.log("online Response:", response);
-
-    let orderId = response.data?.orderid;
-    // console.log("id", orderId);
-    // console.log("Selected payment method:", paymentMethod);
-    localStorage.setItem("orderId", orderId);
-    localStorage.setItem("orderSuccess", "true");
-
-    await Promise.all(
-     cart.map(async (cartdata) => {
-      try {
-       // Set color handling logic
-       let color = cartdata.id;
-       if (/\D--\d+$/.test(cartdata.id)) {
-        color = cartdata.id.replace(/--\d+$/, "");
-       } else if (cartdata.id) {
-        color = "";
-       }
-
-       // Place order items for all products, including OTC
-       const response = await axios.post(`checkout/order-items`, {
-        orders: [
-         {
-          delivery_charge: savedShipping,
-          user_id: userinfo.id,
-          seller_id: cartdata.sellerId,
-          order_id: orderId,
-          product_id: cartdata.productId,
-          color: cartdata.selectedColor,
-          size: cartdata.selectedSize,
-          attribute: cartdata.selectedSpecification,
-          qty: cartdata.qty,
-          note1: "lorem10",
-          single_amount: cartdata.price,
-          total_amount: cartdata.total_amount,
-         },
-        ],
-       });
-
-       console.log("Cart Item Response:", response.data);
-      } catch (error) {
-       console.error("Failed to add item to order:", error.response);
-       setIsHasLoading(false);
-      }
-     })
-    );
-
-    //router.push("/orders");
-    localStorage.removeItem("orderId");
-    sessionStorage.removeItem("selectedProducts");
-    //localStorage.removeItem("cart");
-    sessionStorage.removeItem("paymentMethod");
-    sessionStorage.removeItem("savedTotalPrice");
-    sessionStorage.removeItem("savedTotalWithDelivery");
-    cart.forEach((item) => {
-     dispatch({
-      type: "CHANGE_CART_AMOUNT",
-      payload: { ...item, qty: 0 },
-     });
-    });
-
-    const redirectUrl = response.data?.redirect_url;
-    // console.log(redirectUrl);
-    //return
-
-    if (redirectUrl) {
-     //const searchParams = useSearchParams();
-     window.location.href = redirectUrl;
-     localStorage.setItem("redirectUrl", redirectUrl);
-    } else {
-     toast.error("Payment initiation failed. No redirect URL received.");
-     setIsHasLoading(false);
-    }
-   } catch (error) {
-    console.error("Online Payment Error:", error);
-    toast.error("Error initiating online payment payment!");
-    setIsHasLoading(false);
-   }
-  } else if (paymentMethod === "4" || paymentMethod === "cod") {
-   // ===== BUY WITH CREDIT / CASH ON DELIVERY (corporate checkout) =====
+  if (paymentMethod === "4" || paymentMethod === "cod" || paymentMethod === "2") {
+   // ===== BUY WITH CREDIT / CASH ON DELIVERY / ONLINE (corporate checkout) =====
    const isCod = paymentMethod === "cod";
+   const isOnline = paymentMethod === "2";
    try {
     const shopSlug = localStorage.getItem("shop_slug");
     if (!shopSlug) {
@@ -1166,15 +1066,29 @@ export default function CorporatePaymentForm({
      };
     });
 
-    await axios.post(`corporate/${shopSlug}/checkout`, {
+    const orderRes = await axios.post(`corporate/${shopSlug}/checkout`, {
      total_amount: savedTotalPrice,
      items,
-     payment_method: isCod ? "cod" : "corporate_credit",
+     payment_method: isCod ? "cod" : isOnline ? "sslcommerz" : "corporate_credit",
     });
 
-    // Deduct credit balance locally (cash on delivery never touches credit)
+    // Online: the order waits unpaid (auto-cancelled after 30 min) until SSLCommerz confirms it
+    let redirectUrl = "";
+    if (isOnline) {
+     const orderId = orderRes.data?.data?.order_id ?? orderRes.data?.order_id;
+     const payRes = await axios.post("pay-via-ajax", {
+      order_id: orderId,
+      gateway: "sslcommerz",
+     });
+     redirectUrl = payRes.data?.redirect_url;
+     if (!redirectUrl) {
+      toast.error("Payment could not be started. The unpaid order will be cancelled automatically in 30 minutes.");
+     }
+    }
+
+    // Deduct credit balance locally (cash on delivery and online never touch credit)
     // credit_balance only drops on delivery, so just the spendable amount moves now.
-    if (!isCod) {
+    if (!isCod && !isOnline) {
      userinfo.credit_available =
       Number(userinfo?.credit_available ?? userinfo?.credit_balance) -
       savedTotalPrice;
@@ -1193,6 +1107,10 @@ export default function CorporatePaymentForm({
     sessionStorage.removeItem("savedTotalPrice");
     sessionStorage.removeItem("savedTotalWithDelivery");
 
+    if (redirectUrl) {
+     window.location.href = redirectUrl;
+     return;
+    }
     router.push("/orders?status=success&message=Order placed successfully");
    } catch (error: unknown) {
     if (error instanceof AxiosError) {
@@ -1458,7 +1376,7 @@ export default function CorporatePaymentForm({
       <PaymentCheckBox
        color="secondary"
        name="2"
-       //  onChange={handlePaymentMethodChange}
+       onChange={handlePaymentMethodChange}
        checked={paymentMethod === "2"}
        label={
         <div
@@ -1474,8 +1392,8 @@ export default function CorporatePaymentForm({
           alignItems: "center",
           justifyContent: "center",
           padding: "8px",
-          background: "rgba(0, 0, 0, 0.5)", // Disabled background
-          pointerEvents: "none", // Disable interactions
+          background:
+           paymentMethod === "2" ? tz.color.emberTint : tz.color.paper,
           transition: "all 0.3s ease",
           boxSizing: "border-box",
           borderRadius: "8px",
@@ -1521,13 +1439,14 @@ export default function CorporatePaymentForm({
          )}
 
          <PaymentImage
-          alt="2"
+          alt="Online Payment"
           src={onlinePayment}
           style={{
            width: "60px",
            height: "60px",
            marginBottom: "8px",
-           filter: "grayscale(100%) opacity(50%)",
+           filter: paymentMethod === "2" ? "none" : "grayscale(20%)",
+           opacity: paymentMethod === "2" ? 1 : 0.8,
           }}
           priority
          />
