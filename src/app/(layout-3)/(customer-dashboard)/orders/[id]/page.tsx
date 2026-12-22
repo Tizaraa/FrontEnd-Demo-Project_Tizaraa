@@ -1341,6 +1341,8 @@ export default function OrderDetails({ params }: IDParams) {
            returnRecord={returnDetails[0] ?? null}
            isCorporate={isCorporateInvoice}
            timeline={(details as any).timeline ?? order?.Order?.timeline ?? []}
+           paymentStatus={order?.Order?.payment_status}
+           paymentMethod={order?.Order?.payment_method}
           />
          </Fragment>
         );

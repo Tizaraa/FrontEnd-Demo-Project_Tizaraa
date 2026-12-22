@@ -582,7 +582,8 @@ export default function OrderTotalSummary({ order, details, shopName }: Props) {
 
  const payStatus = formatStatus(order?.Order?.payment_status) || "N/A";
  const isPaid = /^paid$/i.test(payStatus);
- const isDue = /unpaid|due|partial|pending/i.test(payStatus);
+ // "Partially Refunded" is money going back, not money owed
+ const isDue = !/refunded/i.test(payStatus) && /unpaid|due|partial|pending/i.test(payStatus);
  const payTone = isPaid ? "is-paid" : isDue ? "is-due" : "";
  const method = methodInfo(order?.Order?.payment_method);
  // Online order cancelled/returned but SSLCommerz has not confirmed the refund yet (status is still "paid").

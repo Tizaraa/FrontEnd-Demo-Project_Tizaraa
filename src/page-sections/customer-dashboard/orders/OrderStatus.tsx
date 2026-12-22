@@ -41,6 +41,8 @@ interface OrderStatusProps {
  hideReturnFlow?: boolean;
  timeline?: TimelineEvent[];
  returnRecord?: ReturnRecord | null;
+ paymentStatus?: string | null;
+ paymentMethod?: string | null;
 }
 
 const formatTimelineDate = (dateStr?: string | null): string => {
@@ -650,6 +652,8 @@ export default function OrderStatus({
  hideReturnFlow = false,
  timeline = [],
  returnRecord = null,
+ paymentStatus = null,
+ paymentMethod = null,
 }: OrderStatusProps) {
  const normStatus = normalize(orderStatus);
 
@@ -736,6 +740,29 @@ export default function OrderStatus({
     notes: cancelEvt?.notes ?? null,
     desc: "This order has been cancelled.",
    });
+
+   // Online payment goes back through SSLCommerz; payment stays "paid" until SSLCommerz accepts the refund
+   if (normalize(paymentMethod) === "sslcommerz") {
+    const refunded = normalize(paymentStatus).includes("refunded");
+    steps.push(
+     {
+      key: "refund_processing",
+      label: "Refund processing",
+      icon: "wallet",
+      state: refunded ? "done" : "current",
+      desc: "Your refund has been requested.",
+     },
+     {
+      key: "refunded",
+      label: "Refunded",
+      icon: "wallet",
+      state: refunded ? "done" : "todo",
+      desc: refunded
+       ? "Refund sent to your payment account. It can take a few working days to arrive."
+       : "Waiting for the payment gateway to send your money back.",
+     },
+    );
+   }
   }
 
   return (
