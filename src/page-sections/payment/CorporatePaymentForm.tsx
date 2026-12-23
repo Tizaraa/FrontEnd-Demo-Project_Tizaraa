@@ -1619,7 +1619,7 @@ export default function CorporatePaymentForm({
      </div>
      {coupon && (
       <span className="sm-applied">
-       🏷️ {coupon.promo_code} · {coupon.discount_value}% off · you save ৳{coupon.discount_amount}
+       🏷️ {coupon.promo_code} · you save ৳{coupon.discount_amount}
        <button type="button" aria-label="Remove coupon" onClick={() => onCouponChange?.(null)}>
         ×
        </button>
