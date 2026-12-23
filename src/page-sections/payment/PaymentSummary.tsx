@@ -170,12 +170,15 @@ import { Box } from "@mui/material";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import tz from "../../theme/tizaraa";
 import { SummaryBox } from "../checkout/checkoutStyles";
+import type { CorporateCoupon } from "./CorporatePaymentForm";
 export default function PaymentSummary({
  seller_type,
  isCod = false,
+ coupon = null,
 }: {
  seller_type: string;
  isCod?: boolean;
+ coupon?: CorporateCoupon | null;
 }) {
  const { state } = useAppContext();
  const [totalPrice, setTotalPrice] = useState(0);
@@ -251,15 +254,17 @@ export default function PaymentSummary({
    ? userShippingdata.deliveryCharge
    : "-";
 
+ const isCorporate = seller_type.toLocaleLowerCase() === "corporate";
+ // Corporate orders take only the seller coupon applied on this page.
+ const promoDiscount = isCorporate ? coupon?.discount_amount ?? 0 : discount;
+
  // Calculate display total based on product type
  const displayTotal = isAbroadProduct
   ? newTotal
-  : totalPrice + shippingCharge - discount;
+  : totalPrice + shippingCharge - promoDiscount;
 
  // Get selectedPaymentOption from sessionStorage for Pay Now (Advance)
  const selectedPaymentOption = sessionStorage.getItem("selectedPaymentOption");
-
- const isCorporate = seller_type.toLocaleLowerCase() === "corporate";
 
  // Subtotal is shown at the original (pre-discount) price; product-level
  // discounts (price - discountPrice) are folded into the Discount line along
@@ -275,7 +280,7 @@ export default function PaymentSummary({
   return acc + Math.max((item.price ?? 0) - effective, 0) * item.qty;
  }, 0);
  const originalSubtotal = totalPrice + productDiscount;
- const totalDiscount = productDiscount + discount;
+ const totalDiscount = productDiscount + promoDiscount;
  const hasDiscount = totalDiscount > 0;
  const discountPercent =
   originalSubtotal > 0 ? (totalDiscount / originalSubtotal) * 100 : 0;
@@ -370,6 +375,15 @@ export default function PaymentSummary({
        {hasDiscount ? `- ${currency(totalDiscount)}` : currency(0)}
       </Typography>
      </FlexBox>
+
+     {coupon && (
+      <FlexBox justifyContent="space-between" alignItems="center" mb="0.5rem">
+       <Typography color="text.hint" fontSize="13px">Coupon {coupon.promo_code}</Typography>
+       <Typography fontSize="13px" fontWeight="600" color={tz.tone.success.fg}>
+        - {currency(coupon.discount_amount)}
+       </Typography>
+      </FlexBox>
+     )}
 
      <FlexBox justifyContent="space-between" alignItems="center" mb="0.5rem">
       <Typography color="text.hint">Shipping Charge</Typography>

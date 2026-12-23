@@ -918,6 +918,17 @@ import authService from "services/authService";
 import axios from "@lib/axiosClient";
 import { AxiosError } from "axios";
 import tz from "../../theme/tizaraa";
+import { SummaryBox } from "../checkout/checkoutStyles";
+
+/** What POST corporate/{slug}/promo returns. */
+export interface CorporateCoupon {
+ promo_code: string;
+ discount_type: string;
+ discount_value: number;
+ subtotal: number;
+ discount_amount: number;
+ total_amount: number;
+}
 
 const CorporatePaymentGrid = styled.div`
  display: grid;
@@ -943,8 +954,12 @@ const CorporatePaymentGrid = styled.div`
 
 export default function CorporatePaymentForm({
  onMethodChange,
+ coupon = null,
+ onCouponChange,
 }: {
  onMethodChange?: (method: string) => void;
+ coupon?: CorporateCoupon | null;
+ onCouponChange?: (coupon: CorporateCoupon | null) => void;
 }) {
  const { push } = useRouter();
  const { state, dispatch } = useAppContext();
@@ -959,10 +974,50 @@ export default function CorporatePaymentForm({
  const [isLoggedIn, setIsLoggedIn] = useState(false);
 
  const [isCheckboxChecked, setIsCheckboxChecked] = useState(false);
+ const [couponInput, setCouponInput] = useState("");
+ const [isCouponLoading, setIsCouponLoading] = useState(false);
 
  useEffect(() => {
   setIsLoggedIn(authService.isAuthenticated());
  }, []);
+
+ // Same items the order is placed with, so the preview matches what checkout charges.
+ const orderItems = () =>
+  JSON.parse(sessionStorage.getItem("selectedProducts") || "[]").map((cartdata) => {
+   const unitPrice = Number(cartdata.discountPrice ?? cartdata.price ?? 0);
+   return {
+    product_id:   cartdata.productId,
+    product_name: cartdata.name,
+    quantity:     cartdata.qty,
+    unit_price:   unitPrice,
+    total_price:  unitPrice * cartdata.qty,
+   };
+  });
+
+ const applyCoupon = async () => {
+  const code = couponInput.trim().toUpperCase();
+  const shopSlug = localStorage.getItem("shop_slug");
+  if (!code || !shopSlug) return;
+  setIsCouponLoading(true);
+  try {
+   const res = await axios.post(`corporate/${shopSlug}/promo`, {
+    promo_code: code,
+    items: orderItems(),
+   });
+   onCouponChange?.(res.data.data);
+   setCouponInput("");
+   toast.success(`Coupon applied: you save ৳${res.data.data.discount_amount}`);
+  } catch (error: unknown) {
+   onCouponChange?.(null);
+   toast.error(
+    (error instanceof AxiosError &&
+     (error.response?.data?.errors?.promo_code?.[0] || error.response?.data?.message)) ||
+     "Invalid coupon code."
+   );
+  } finally {
+   setIsCouponLoading(false);
+  }
+ };
 
  const isFreeShipping = sessionStorage.getItem("isFreeShipping") === "1";
  const savedShipping = isFreeShipping
@@ -1020,7 +1075,7 @@ export default function CorporatePaymentForm({
   if (
    paymentMethod.toString() === "4" &&
    userinfo?.type === "employee" &&
-   savedPrice > Number(userinfo?.credit_available ?? userinfo?.credit_balance)
+   savedPrice - (coupon?.discount_amount ?? 0) > Number(userinfo?.credit_available ?? userinfo?.credit_balance)
   ) {
    toast.error("Your credit balance is not enough.");
    setIsHasLoading(false);
@@ -1053,21 +1108,12 @@ export default function CorporatePaymentForm({
      return;
     }
 
-    const items = cart.map((cartdata) => {
-     const unitPrice = Number(
-      cartdata.discountPrice ?? cartdata.price ?? 0
-     );
-     return {
-      product_id:   cartdata.productId,
-      product_name: cartdata.name,
-      quantity:     cartdata.qty,
-      unit_price:   unitPrice,
-      total_price:  unitPrice * cartdata.qty,
-     };
-    });
+    const items = orderItems();
 
+    // total_amount stays the pre-coupon cart total; the server applies the coupon itself.
     const orderRes = await axios.post(`corporate/${shopSlug}/checkout`, {
      total_amount: savedTotalPrice,
+     promo_code: coupon?.promo_code ?? null,
      items,
      payment_method: isCod ? "cod" : isOnline ? "sslcommerz" : "corporate_credit",
     });
@@ -1091,7 +1137,7 @@ export default function CorporatePaymentForm({
     if (!isCod && !isOnline) {
      userinfo.credit_available =
       Number(userinfo?.credit_available ?? userinfo?.credit_balance) -
-      savedTotalPrice;
+      Number(orderRes.data?.data?.total_amount ?? savedTotalPrice);
      localStorage.setItem("userInfo", JSON.stringify(userinfo));
     }
 
@@ -1114,6 +1160,8 @@ export default function CorporatePaymentForm({
     router.push("/orders?status=success&message=Order placed successfully");
    } catch (error: unknown) {
     if (error instanceof AxiosError) {
+     // A coupon that stopped applying (expired, used up) must not stay on the summary.
+     if (error.response?.data?.errors?.promo_code) onCouponChange?.(null);
      toast.error(
       error.response?.data?.message ||
       error.response?.data?.errors?.credit?.[0] ||
@@ -1544,6 +1592,41 @@ export default function CorporatePaymentForm({
      </CorporatePaymentGrid>
     </Card1>
    </FlexBox>
+
+   {!hasAbroadProduct && (
+    <SummaryBox style={{ marginBottom: "20px" }}>
+     <label className="sm-label" htmlFor="corporate-coupon">
+      Have a coupon?
+     </label>
+     <div className="sm-promo">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+       <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" />
+       <circle cx="7.5" cy="7.5" r="1" />
+      </svg>
+      <input
+       id="corporate-coupon"
+       type="text"
+       placeholder="e.g. TIZ482913"
+       value={couponInput}
+       onChange={(e) => setCouponInput(e.target.value)}
+       onKeyDown={(e) => {
+        if (e.key === "Enter") applyCoupon();
+       }}
+      />
+      <button type="button" onClick={applyCoupon} disabled={isCouponLoading || !couponInput.trim()}>
+       {isCouponLoading ? "..." : "Apply"}
+      </button>
+     </div>
+     {coupon && (
+      <span className="sm-applied">
+       🏷️ {coupon.promo_code} · you save ৳{coupon.discount_amount}
+       <button type="button" aria-label="Remove coupon" onClick={() => onCouponChange?.(null)}>
+        ×
+       </button>
+      </span>
+     )}
+    </SummaryBox>
+   )}
    <div style={{ marginBottom: "20px" }}>
     <CheckBox
      name="agreement"
