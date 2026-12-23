@@ -50,6 +50,158 @@ export const pickupTokenFor = (invoiceNo: string): string => {
   return `T-${String((hash >>> 0) % 1000000).padStart(6, "0")}`;
 };
 
+interface ReceiptData {
+  token: string;
+  copyLabel: string;
+  boxedToken: boolean;
+  date: string;
+  employee: string;
+  invoiceNo: string;
+  payment: string | null;
+  items: { name: string; quantity: number; total: number }[];
+  orderTotal: number;
+  credit: { limit: number; used: number; available: number } | null;
+  footer: string;
+}
+
+/**
+ * Draws the token PNG to match invoices/pickup-token.blade.php (80mm receipt,
+ * same sizes in mm/pt, same rows), so the PNG and the PDF look the same.
+ */
+const drawTokenPng = (d: ReceiptData): Promise<Blob> => {
+  const MM = 4; // px per mm → 80mm = 320px
+  const PT = 0.3528 * MM; // px per pt
+  const SCALE = 3; // sharp on phones
+  const W = 80 * MM;
+  const PAD_X = 6 * MM;
+  const FONT = '"DejaVu Sans Mono", Menlo, Consolas, monospace';
+  const MUTED = "#555555";
+  const money = (n: number) => `BDT ${Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const limit = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}...` : s);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = W * SCALE;
+  canvas.height = 2000 * SCALE; // cropped to the content below
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return Promise.reject(new Error("Canvas context unavailable"));
+  ctx.scale(SCALE, SCALE);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, W, 2000);
+  ctx.textBaseline = "top";
+
+  let y = 7 * MM;
+  const font = (pt: number, bold = false) => {
+    ctx.font = `${bold ? "bold " : ""}${pt * PT}px ${FONT}`;
+    return pt * PT * 1.2; // line height
+  };
+  const center = (text: string, pt: number, bold = false, color = "#000000") => {
+    const h = font(pt, bold);
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.fillText(text, W / 2, y);
+    y += h;
+  };
+  const rule = () => {
+    y += 2.5 * MM;
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = 0.8 * PT;
+    ctx.setLineDash([3, 2]);
+    ctx.beginPath();
+    ctx.moveTo(PAD_X, y);
+    ctx.lineTo(W - PAD_X, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    y += 2.5 * MM;
+  };
+  const row = (left: string, right: string, opts: { bold?: boolean; rightBold?: boolean; color?: string } = {}) => {
+    y += 0.9 * MM;
+    const h = font(8.5, opts.bold);
+    ctx.fillStyle = opts.color ?? "#000000";
+    ctx.textAlign = "left";
+    ctx.fillText(left, PAD_X, y);
+    font(8.5, opts.bold || opts.rightBold);
+    ctx.textAlign = "right";
+    ctx.fillText(right, W - PAD_X, y);
+    y += h + 0.9 * MM;
+  };
+
+  center("Tizaraa", 13, true);
+  center("CORPORATE SHOP", 8, false, MUTED);
+  rule();
+
+  // "ORDER TOKEN · " muted, then the copy name in bold black, centred together
+  const h = font(8);
+  const lead = "ORDER TOKEN \u00B7 ";
+  const leadW = ctx.measureText(lead).width;
+  font(8, true);
+  const copyW = ctx.measureText(d.copyLabel).width;
+  const x0 = (W - leadW - copyW) / 2;
+  ctx.textAlign = "left";
+  font(8);
+  ctx.fillStyle = MUTED;
+  ctx.fillText(lead, x0, y);
+  font(8, true);
+  ctx.fillStyle = "#000000";
+  ctx.fillText(d.copyLabel, x0 + leadW, y);
+  y += h;
+
+  y += 2 * MM;
+  if (d.boxedToken) {
+    const boxH = 24 * PT * 1.2 + 2 * MM;
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = 1.2 * PT;
+    ctx.strokeRect(PAD_X, y, W - PAD_X * 2, boxH);
+    y += 1 * MM;
+    center(d.token, 24, true);
+    y += 1 * MM;
+  } else {
+    center(d.token, 24, true);
+  }
+  y += 1 * MM;
+  rule();
+
+  row("Date", d.date);
+  row("Employee", limit(d.employee, 24));
+  row("Order no.", `#${d.invoiceNo}`);
+  if (d.payment) row("Payment", d.payment, { rightBold: true });
+  rule();
+
+  row("ITEM", "AMOUNT", { color: MUTED });
+  d.items.forEach((item) => row(`${item.quantity}x ${limit(item.name, 20)}`, money(item.total)));
+  rule();
+
+  row("ORDER TOTAL", money(d.orderTotal), { bold: true });
+  if (d.credit) {
+    row("Credit limit", money(d.credit.limit));
+    row("Used (incl. this)", money(d.credit.used));
+    row("Available", money(d.credit.available), { bold: true });
+  }
+  rule();
+
+  center(d.footer, 7.5, false, MUTED);
+  y += 5 * MM;
+
+  const out = document.createElement("canvas");
+  out.width = W * SCALE;
+  out.height = Math.ceil(y * SCALE);
+  out.getContext("2d")?.drawImage(canvas, 0, 0);
+
+  return new Promise((resolve, reject) => {
+    out.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Canvas blob conversion failed"))), "image/png");
+  });
+};
+
+/** "02 Dec 2026, 13:02" in Dhaka time, like the PDF; "-" when not packed. */
+const dhakaDateTime = (iso?: string | null): string => {
+  if (!iso) return "-";
+  const date = new Date(iso.replace(/\.(\d{3})\d+/, ".$1")); // Safari rejects microseconds
+  if (Number.isNaN(date.getTime())) return "-";
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Dhaka",
+  }).format(date);
+};
+
 const TokenDropdownWrapper = styled.div`
   position: relative;
   display: inline-block;
@@ -249,175 +401,25 @@ export default function CorporatePickupToken({ orderId, invoiceNo }: Props) {
     return response.data;
   };
 
-  // Helper: Generate Canvas PNG Data
+  // PNG is drawn to match the PDF (see drawTokenPng)
   const generatePngBlob = async (): Promise<{ blob: Blob; token: string }> => {
     const tokenData = await fetchTokenData();
     const token = tokenData?.token || pickupTokenFor(invoiceNo);
-    const items = tokenData?.items || [];
-    const orderTotal = tokenData?.orderTotal ?? 0;
-    const credit = tokenData?.credit;
-    const employee = tokenData?.employee || "Corporate Employee";
-
-    const width = 480;
-    const padding = 32;
-    const lineSpacing = 28;
-    const itemsHeight = items.length * lineSpacing;
-    const creditHeight = credit ? 80 : 0;
-    const height = 480 + itemsHeight + creditHeight;
-
-    const canvas = document.createElement("canvas");
-    canvas.width = width * 2;
-    canvas.height = height * 2;
-    const ctx = canvas.getContext("2d");
-
-    if (!ctx) throw new Error("Canvas context unavailable");
-
-    ctx.scale(2, 2);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, width, height);
-
-    ctx.strokeStyle = "#000000";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(10, 10, width - 20, height - 20);
-
-    ctx.fillStyle = "#000000";
-    ctx.font = "bold 22px monospace, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("Tizaraa", width / 2, 45);
-
-    ctx.fillStyle = "#000000";
-    ctx.font = "bold 11px monospace, sans-serif";
-    ctx.fillText("CORPORATE SHOP", width / 2, 65);
-
-    const drawDashedLine = (y: number) => {
-      ctx.strokeStyle = "#000000";
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.moveTo(padding, y);
-      ctx.lineTo(width - padding, y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    };
-
-    let currentY = 82;
-    drawDashedLine(currentY);
-
-    currentY += 26;
-    ctx.fillStyle = "#000000";
-    ctx.font = "11px monospace, sans-serif";
-    ctx.fillText("ORDER TOKEN · CORPORATE EMPLOYEE COPY", width / 2, currentY);
-
-    currentY += 46;
-    ctx.fillStyle = "#000000";
-    ctx.font = "bold 34px monospace, sans-serif";
-    ctx.fillText(token, width / 2, currentY);
-
-    currentY += 18;
-    drawDashedLine(currentY);
-
-    currentY += 24;
-    ctx.font = "12px monospace, sans-serif";
-    ctx.textAlign = "left";
-
-    ctx.fillStyle = "#000000";
-    ctx.fillText("Employee", padding, currentY);
-    ctx.fillStyle = "#000000";
-    ctx.textAlign = "right";
-    ctx.fillText(employee.length > 24 ? employee.slice(0, 24) + "..." : employee, width - padding, currentY);
-
-    currentY += 22;
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#000000";
-    ctx.fillText("Order no.", padding, currentY);
-    ctx.fillStyle = "#000000";
-    ctx.textAlign = "right";
-    ctx.fillText(`#${invoiceNo}`, width - padding, currentY);
-
-    const isOnline = tokenData?.paymentMethod === "sslcommerz";
-    if (tokenData?.isCod || tokenData?.paymentMethod === "cod" || isOnline) {
-      currentY += 20;
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#000000";
-      ctx.fillText("Payment", padding, currentY);
-      ctx.fillStyle = "#000000";
-      ctx.font = "bold 13px monospace, sans-serif";
-      ctx.textAlign = "right";
-      ctx.fillText(isOnline ? "Paid online" : "Cash on Delivery (COD)", width - padding, currentY);
-      ctx.font = "12px monospace, sans-serif";
-    }
-
-    currentY += 16;
-    drawDashedLine(currentY);
-
-    currentY += 20;
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#000000";
-    ctx.font = "bold 11px monospace, sans-serif";
-    ctx.fillText("ITEM", padding, currentY);
-    ctx.textAlign = "right";
-    ctx.fillText("AMOUNT", width - padding, currentY);
-
-    ctx.font = "12px monospace, sans-serif";
-    items.forEach((item) => {
-      currentY += 22;
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#000000";
-      const itemName = `${item.quantity}x ${item.name}`;
-      ctx.fillText(itemName.length > 25 ? itemName.slice(0, 25) + "..." : itemName, padding, currentY);
-      ctx.textAlign = "right";
-      ctx.fillText(`BDT ${Number(item.total).toFixed(2)}`, width - padding, currentY);
+    const method = tokenData?.paymentMethod;
+    const blob = await drawTokenPng({
+      token,
+      copyLabel: "CORPORATE EMPLOYEE COPY",
+      boxedToken: false,
+      date: dhakaDateTime(tokenData?.packedAt),
+      employee: tokenData?.employee || "Corporate Employee",
+      invoiceNo,
+      payment: tokenData?.isCod || method === "cod" ? "Cash on Delivery (COD)" : method === "sslcommerz" ? "Paid online" : null,
+      items: tokenData?.items || [],
+      orderTotal: tokenData?.orderTotal ?? 0,
+      credit: tokenData?.credit ?? null,
+      footer: "Show this token at the pickup counter.",
     });
-
-    currentY += 16;
-    drawDashedLine(currentY);
-
-    currentY += 24;
-    ctx.font = "bold 13px monospace, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#000000";
-    ctx.fillText("ORDER TOTAL", padding, currentY);
-    ctx.textAlign = "right";
-    ctx.fillText(`BDT ${Number(orderTotal).toFixed(2)}`, width - padding, currentY);
-
-    if (credit) {
-      currentY += 22;
-      ctx.font = "12px monospace, sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#000000";
-      ctx.fillText("Credit Limit", padding, currentY);
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#000000";
-      ctx.fillText(`BDT ${Number(credit.limit).toFixed(2)}`, width - padding, currentY);
-
-      currentY += 20;
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#000000";
-      ctx.fillText("Available Credit", padding, currentY);
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#000000";
-      ctx.font = "bold 12px monospace, sans-serif";
-      ctx.fillText(`BDT ${Number(credit.available).toFixed(2)}`, width - padding, currentY);
-    }
-
-    currentY += 18;
-    drawDashedLine(currentY);
-
-    currentY += 28;
-    ctx.font = "11px monospace, sans-serif";
-    ctx.fillStyle = "#000000";
-    ctx.textAlign = "center";
-    ctx.fillText("Show this token at the pickup counter.", width / 2, currentY);
-
-    return new Promise((resolve, reject) => {
-      canvas.toBlob((blob) => {
-        if (blob) {
-          resolve({ blob, token });
-        } else {
-          reject(new Error("Canvas blob conversion failed"));
-        }
-      }, "image/png");
-    });
+    return { blob, token };
   };
 
   // 1. Download PDF
