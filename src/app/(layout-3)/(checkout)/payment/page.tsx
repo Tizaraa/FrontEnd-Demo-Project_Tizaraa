@@ -13,12 +13,13 @@ import Watermark from "@component/watermark/Watermark";
 import StickySummary from "@sections/checkout/StickySummary";
 import Image from "next/image";
 import NextImage from "@component/NextImage";
-import CorporatePaymentForm from "@sections/payment/CorporatePaymentForm";
+import CorporatePaymentForm, { CorporateCoupon } from "@sections/payment/CorporatePaymentForm";
 
 export default function Checkout() {
  const [isLoggedIn, setIsLoggedIn] = useState(false);
  const [seller_type, setSellerType] = useState("");
  const [corporateMethod, setCorporateMethod] = useState("");
+ const [coupon, setCoupon] = useState<CorporateCoupon | null>(null);
  const router = useRouter();
 
  useEffect(() => {
@@ -60,7 +61,7 @@ export default function Checkout() {
     <Grid container flexWrap="wrap-reverse" spacing={6}>
      <Grid item lg={8} md={8} xs={12}>
       {seller_type.toLocaleLowerCase() === "corporate" ? (
-       <CorporatePaymentForm onMethodChange={setCorporateMethod} />
+       <CorporatePaymentForm onMethodChange={setCorporateMethod} coupon={coupon} onCouponChange={setCoupon} />
       ) : (
        <PaymentForm />
       )}
@@ -68,7 +69,7 @@ export default function Checkout() {
 
      <Grid item lg={4} md={4} xs={12}>
       <StickySummary>
-       <PaymentSummary seller_type={seller_type} isCod={corporateMethod === "cod"} />
+       <PaymentSummary seller_type={seller_type} isCod={corporateMethod === "cod"} coupon={coupon} />
       </StickySummary>
      </Grid>
     </Grid>
