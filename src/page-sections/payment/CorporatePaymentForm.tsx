@@ -913,6 +913,7 @@ import onlinePayment from "../../../public/assets/images/payment/Mobile_Banking.
 import bayWithCredit from "../../../public/assets/images/payment/bay-with-credit.png";
 import NagadImage from "../../../public/assets/images/payment/Nagad.avif";
 import BkashImage from "../../../public/assets/images/payment/Bkash.png";
+import PaymentGatewayModal from "@component/PaymentGatewayModal";
 import BeatLoader from "react-spinners/BeatLoader";
 import authService from "services/authService";
 import axios from "@lib/axiosClient";
@@ -970,6 +971,7 @@ export default function CorporatePaymentForm({
   onMethodChange?.(method);
  };
  const [isHasLoading, setIsHasLoading] = useState(false);
+ const [gatewayUrl, setGatewayUrl] = useState("");
  const [isHasPayLoading, setIsHasPayLoading] = useState(false);
  const [isLoggedIn, setIsLoggedIn] = useState(false);
 
@@ -1154,7 +1156,7 @@ export default function CorporatePaymentForm({
     sessionStorage.removeItem("savedTotalWithDelivery");
 
     if (redirectUrl) {
-     window.location.href = redirectUrl;
+     setGatewayUrl(redirectUrl);
      return;
     }
     router.push("/orders?status=success&message=Order placed successfully");
@@ -1742,6 +1744,7 @@ export default function CorporatePaymentForm({
      </Button>
     </Grid>
    </Grid>
+   {gatewayUrl && <PaymentGatewayModal url={gatewayUrl} />}
   </Fragment>
  );
 }

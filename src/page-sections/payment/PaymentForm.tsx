@@ -281,6 +281,7 @@ import toast, { Toaster } from "react-hot-toast"; // Import toast and ToastConta
 import "react-toastify/dist/ReactToastify.css"; // Import styles for toast
 import PaymentCheckBox from "@component/PaymentCheckBox";
 import PaymentImage from "@component/PaymentImage";
+import PaymentGatewayModal from "@component/PaymentGatewayModal";
 
 import cashOnDeliveryImage from "../../../public/assets/images/payment/cashOnDelivery.jpg";
 import onlinePayment from "../../../public/assets/images/payment/Mobile_Banking.jpg";
@@ -299,6 +300,7 @@ export default function PaymentForm() {
  const [paymentType, setPaymentType] = useState<string>("");
  const [paymentMethod, setPaymentMethod] = useState<string>("");
  const [isHasLoading, setIsHasLoading] = useState(false);
+ const [gatewayUrl, setGatewayUrl] = useState("");
  const [isHasPayLoading, setIsHasPayLoading] = useState(false);
  const [isLoggedIn, setIsLoggedIn] = useState(false);
 
@@ -404,7 +406,7 @@ export default function PaymentForm() {
 
    const redirectUrl = payRes.data?.redirect_url;
    if (redirectUrl) {
-    window.location.href = redirectUrl;
+    setGatewayUrl(redirectUrl);
    } else {
     toast.error("Payment initiation failed. No redirect URL received.");
     setIsHasLoading(false);
@@ -604,6 +606,7 @@ export default function PaymentForm() {
      {missing}
     </p>
    )}
+   {gatewayUrl && <PaymentGatewayModal url={gatewayUrl} />}
   </PayShell>
  );
 }
