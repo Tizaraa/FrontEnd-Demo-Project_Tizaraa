@@ -204,9 +204,13 @@ const Svg = ({ d, size = 18 }: { d: string; size?: number }) => (
  </svg>
 );
 
-export default function ReturnRequestCard({ ret }: { ret: ReturnRequest }) {
- const tone = toneOf(ret.return_status);
- const refunded = (ret.return_status ?? "").toLowerCase() === "refunded";
+export default function ReturnRequestCard({ ret, refundStatus = null }: { ret: ReturnRequest; refundStatus?: string | null }) {
+ // Paid online: the return is "refunded" in our books at once, but the money is only
+ // back once SSLCommerz pays it out (API refund_status), so wait for that.
+ const refundProcessing = refundStatus === "processing";
+ const statusText = refundProcessing ? "Refund processing" : words(ret.return_status) || "Pending";
+ const tone = refundProcessing ? toneOf("pending") : toneOf(ret.return_status);
+ const refunded = !refundProcessing && (ret.return_status ?? "").toLowerCase() === "refunded";
  const amount = ret.refund_amount != null && ret.refund_amount !== "" ? Number(ret.refund_amount) : null;
  let when = "";
  try {
@@ -228,7 +232,7 @@ export default function ReturnRequestCard({ ret }: { ret: ReturnRequest }) {
     {ret.return_type && <span className="rr-pill rr-pill--type">{words(ret.return_type)}</span>}
     <span className={`rr-pill rr-pill--${tone}`}>
      <i aria-hidden="true" />
-     {words(ret.return_status) || "Pending"}
+     {statusText}
     </span>
    </div>
 
@@ -238,7 +242,7 @@ export default function ReturnRequestCard({ ret }: { ret: ReturnRequest }) {
       <Svg d={refunded ? "M20 6 9 17l-5-5" : "M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"} size={16} />
      </span>
      <div>
-      <small>{refunded ? "Refunded to you" : "Refund amount"}</small>
+      <small>{refunded ? "Refunded to you" : refundProcessing ? "Refund processing" : "Refund amount"}</small>
       <strong>{currency(amount)}</strong>
      </div>
     </div>

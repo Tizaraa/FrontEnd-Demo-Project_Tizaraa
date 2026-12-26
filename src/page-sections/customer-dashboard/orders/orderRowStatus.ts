@@ -36,6 +36,13 @@ export function statusLabel(order: any): string {
  const key = normalizeStatus(order.status);
  const label = STATUS_LABELS[key] ?? "Processing";
 
+ // Corporate online order cancelled/returned after paying: the SSLCommerz refund
+ // stage (API refund_status), same words as the detail page tracker on every tab.
+ if (key === "cancelled" || key === "returned" || key === "refunded") {
+  if (order.refund_status === "processing") return "Refund processing";
+  if (order.refund_status === "refunded") return "Refunded";
+ }
+
  if (order.payment_method === "corporate_credit" && key === "processing") {
   return "Packed";
  }
