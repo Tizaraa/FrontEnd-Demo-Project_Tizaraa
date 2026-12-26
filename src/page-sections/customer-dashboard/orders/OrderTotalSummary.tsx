@@ -23,6 +23,20 @@ const lineIn = keyframes`
  from { opacity: 0; transform: translateX(-6px); }
  to { opacity: 1; transform: none; }
 `;
+// Corporate online order: paid icon pops and draws its tick, unpaid icon pulses
+const payPop = keyframes`
+ 0% { transform: scale(0.5); }
+ 60% { transform: scale(1.15); }
+ 100% { transform: scale(1); }
+`;
+const tickDraw = keyframes`
+ from { stroke-dashoffset: 24; }
+ to { stroke-dashoffset: 0; }
+`;
+const duePulse = keyframes`
+ 0% { box-shadow: 0 0 0 0 var(--ts-pulse); }
+ 70%, 100% { box-shadow: 0 0 0 10px transparent; }
+`;
 const shine = keyframes`
  from { transform: translateX(-120%) skewX(-18deg); }
  to { transform: translateX(320%) skewX(-18deg); }
@@ -357,6 +371,17 @@ const Card = styled.section`
   width: 18px;
   height: 18px;
  }
+ .ts-status.is-anim.is-paid .ts-status-icon {
+  animation: ${payPop} 480ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+ }
+ .ts-status.is-anim.is-paid .ts-status-icon path {
+  stroke-dasharray: 24;
+  animation: ${tickDraw} 500ms 260ms ease-out both;
+ }
+ .ts-status.is-anim.is-due .ts-status-icon {
+  --ts-pulse: ${({ theme }) => theme.tz.tone.warning.fill};
+  animation: ${duePulse} 1.8s ease-out infinite;
+ }
  .ts-status-text {
   display: flex;
   flex-direction: column;
@@ -468,7 +493,9 @@ const Card = styled.section`
  @media (prefers-reduced-motion: reduce) {
   &,
   .ts-lines > *,
-  .ts-save::after {
+  .ts-save::after,
+  .ts-status-icon,
+  .ts-status-icon path {
    animation: none;
   }
   .ts-collapse,
@@ -587,10 +614,12 @@ export default function OrderTotalSummary({ order, details, shopName }: Props) {
  const payTone = isPaid ? "is-paid" : isDue ? "is-due" : "";
  const method = methodInfo(order?.Order?.payment_method);
  // Online order cancelled/returned but SSLCommerz has not confirmed the refund yet (status is still "paid").
- const refundPending =
-  isPaid &&
-  method.label === "Online payment" &&
-  (cancelledCount + returnedCount > 0 || /cancel|return/i.test(order?.Order?.order_status ?? ""));
+ // Corporate online orders read the SSLCommerz ledger (API refund_status); retail keeps the old guess.
+ const refundPending = order?.Order?.is_corporate
+  ? order?.Order?.refund_status === "processing"
+  : isPaid &&
+    method.label === "Online payment" &&
+    (cancelledCount + returnedCount > 0 || /cancel|return/i.test(order?.Order?.order_status ?? ""));
  const itemQty = items.reduce((n, it) => n + Number(it.quantity ?? 0), 0);
 
  return (
@@ -633,7 +662,7 @@ export default function OrderTotalSummary({ order, details, shopName }: Props) {
    </div>
 
    {/* The answer most people want first: how much, paid or not, and how */}
-   <div className={`ts-status ${payTone}`}>
+   <div className={`ts-status ${payTone}${order?.Order?.is_corporate && method.label === "Online payment" ? " is-anim" : ""}`}>
     <span className="ts-status-icon" aria-hidden="true">
      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       <path d={isPaid ? "M20 6 9 17l-5-5" : isDue ? "M12 8v4l3 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z" : method.icon} />

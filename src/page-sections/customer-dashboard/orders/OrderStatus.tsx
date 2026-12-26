@@ -43,6 +43,8 @@ interface OrderStatusProps {
  returnRecord?: ReturnRecord | null;
  paymentStatus?: string | null;
  paymentMethod?: string | null;
+ /** SSLCommerz refund of a corporate online order: none | processing | refunded (API refund_status). */
+ refundStatus?: string | null;
 }
 
 const formatTimelineDate = (dateStr?: string | null): string => {
@@ -654,6 +656,7 @@ export default function OrderStatus({
  returnRecord = null,
  paymentStatus = null,
  paymentMethod = null,
+ refundStatus = null,
 }: OrderStatusProps) {
  const normStatus = normalize(orderStatus);
 
@@ -661,8 +664,48 @@ export default function OrderStatus({
  // Each step carries the history event that reached it: when, who (seller /
  // customer / admin) and any note, so the buyer sees what the shop did and when.
  if (isCorporate) {
-  // Returned corporate orders show no order flow (return tab)
-  if (returnStatus || returnRecord || normStatus.includes("return") || normStatus.includes("refund")) return null;
+  const refundSteps = (): ViewStep[] => {
+   const refunded = refundStatus === "refunded";
+   return [
+    {
+     key: "refund_processing",
+     label: "Refund processing",
+     icon: "wallet",
+     state: refunded ? "done" : "current",
+     desc: "Refund requested from SSLCommerz.",
+    },
+    {
+     key: "refunded",
+     label: "Refunded",
+     icon: "wallet",
+     state: refunded ? "done" : "todo",
+     desc: refunded
+      ? "SSLCommerz sent the refund to your payment account. It can take a few working days to arrive."
+      : "Waiting for SSLCommerz to send your money back.",
+    },
+   ];
+  };
+  const hasOnlineRefund = refundStatus === "processing" || refundStatus === "refunded";
+
+  // Returned corporate orders show no order flow (return tab) — except a paid-online
+  // order, which shows its SSLCommerz refund: Returned -> Refund processing -> Refunded.
+  if (returnStatus || returnRecord || normStatus.includes("return") || normStatus.includes("refund")) {
+   if (!hasOnlineRefund) return null;
+   const steps: ViewStep[] = [
+    {
+     key: "returned",
+     label: "Returned",
+     icon: "undo",
+     state: "done",
+     date: returnRecord?.returned_at ? formatTimelineDate(returnRecord.returned_at) : "",
+     actor: "Seller",
+     notes: returnRecord?.return_reason ?? null,
+     desc: "Item handed back at the shop.",
+    },
+    ...refundSteps(),
+   ];
+   return <Tracker title="Return status" steps={steps} horizontal tone={refundStatus === "refunded" ? "success" : "brand"} />;
+  }
 
   const PACKED = ["processing", "packed", "ready_for_pickup", "shipped"];
   const CANCELLED = ["cancelled", "canceled"];
@@ -741,27 +784,10 @@ export default function OrderStatus({
     desc: "This order has been cancelled.",
    });
 
-   // Online payment goes back through SSLCommerz; payment stays "paid" until SSLCommerz accepts the refund
-   if (normalize(paymentMethod) === "sslcommerz") {
-    const refunded = normalize(paymentStatus).includes("refunded");
-    steps.push(
-     {
-      key: "refund_processing",
-      label: "Refund processing",
-      icon: "wallet",
-      state: refunded ? "done" : "current",
-      desc: "Your refund has been requested.",
-     },
-     {
-      key: "refunded",
-      label: "Refunded",
-      icon: "wallet",
-      state: refunded ? "done" : "todo",
-      desc: refunded
-       ? "Refund sent to your payment account. It can take a few working days to arrive."
-       : "Waiting for the payment gateway to send your money back.",
-     },
-    );
+   // Only when the money was really taken online: an order auto-cancelled before
+   // payment arrived has nothing to give back (API refund_status "none").
+   if (hasOnlineRefund) {
+    steps.push(...refundSteps());
    }
   }
 
