@@ -64,6 +64,25 @@ function useCountUp(target: number) {
  return v;
 }
 
+// Same window as the engine's corporate:cancel-unpaid-online (created_at + 30 min)
+const PAY_WINDOW_MS = 30 * 60 * 1000;
+
+// Milliseconds left until deadline, ticking every second; null when there is no deadline
+function useTimeLeft(deadline: number | null) {
+ const [now, setNow] = useState(() => Date.now());
+ useEffect(() => {
+  if (deadline === null) return;
+  const id = window.setInterval(() => setNow(Date.now()), 1000);
+  return () => window.clearInterval(id);
+ }, [deadline]);
+ return deadline === null ? null : Math.max(0, deadline - now);
+}
+
+const mmss = (ms: number) => {
+ const sec = Math.ceil(ms / 1000);
+ return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+};
+
 const Card = styled.section`
  padding: 20px;
  border: 1px solid ${({ theme }) => theme.tz.color.line};
@@ -371,6 +390,41 @@ const Card = styled.section`
   width: 18px;
   height: 18px;
  }
+ /* unpaid corporate online order: time left before the auto-cancel */
+ .ts-timer {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: ${({ theme }) => theme.tz.tone.warning.bg};
+  color: ${({ theme }) => theme.tz.tone.warning.fg};
+  font-size: 13px;
+  line-height: 1.45;
+ }
+ .ts-timer strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+ }
+ .ts-timer-bar {
+  height: 4px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: ${({ theme }) => theme.tz.color.paper};
+ }
+ .ts-timer-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: ${({ theme }) => theme.tz.tone.warning.fill};
+  transition: width 1s linear;
+ }
+ .ts-timer.is-urgent {
+  background: ${({ theme }) => theme.tz.tone.danger.bg};
+  color: ${({ theme }) => theme.tz.tone.danger.fg};
+ }
+ .ts-timer.is-urgent .ts-timer-bar i {
+  background: ${({ theme }) => theme.tz.tone.danger.fill};
+ }
  .ts-status.is-anim.is-paid .ts-status-icon {
   animation: ${payPop} 480ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
  }
@@ -495,7 +549,8 @@ const Card = styled.section`
   .ts-lines > *,
   .ts-save::after,
   .ts-status-icon,
-  .ts-status-icon path {
+  .ts-status-icon path,
+  .ts-timer-bar i {
    animation: none;
   }
   .ts-collapse,
@@ -622,6 +677,18 @@ export default function OrderTotalSummary({ order, details, shopName }: Props) {
     (cancelledCount + returnedCount > 0 || /cancel|return/i.test(order?.Order?.order_status ?? ""));
  const itemQty = items.reduce((n, it) => n + Number(it.quantity ?? 0), 0);
 
+ // Corporate online order still unpaid and pending: the engine cancels it 30 min after placing
+ const placedAt = order?.Order?.createdAt ? new Date(order.Order.createdAt).getTime() : NaN;
+ const payDeadline =
+  order?.Order?.is_corporate &&
+  method.label === "Online payment" &&
+  /^unpaid$/i.test(order?.Order?.payment_status ?? "") &&
+  /pending/i.test(order?.Order?.status ?? "") &&
+  !Number.isNaN(placedAt)
+   ? placedAt + PAY_WINDOW_MS
+   : null;
+ const timeLeft = useTimeLeft(payDeadline);
+
  return (
   <Card aria-label="Payment summary" className={open ? undefined : "is-closed"}>
    <div
@@ -679,6 +746,21 @@ export default function OrderTotalSummary({ order, details, shopName }: Props) {
      {method.label}
     </span>
    </div>
+
+   {timeLeft !== null && (
+    <div className={`ts-timer${timeLeft <= 5 * 60 * 1000 ? " is-urgent" : ""}`} role="timer">
+     {timeLeft > 0 ? (
+      <>
+       Pay within <strong>{mmss(timeLeft)}</strong> or this order is cancelled automatically.
+      </>
+     ) : (
+      <>Payment time is over. This order is being cancelled automatically.</>
+     )}
+     <div className="ts-timer-bar" aria-hidden="true">
+      <i style={{ width: `${(timeLeft / PAY_WINDOW_MS) * 100}%` }} />
+     </div>
+    </div>
+   )}
 
    <div className="ts-collapse" id={bodyId} aria-hidden={!open}>
    <div className="ts-inner">

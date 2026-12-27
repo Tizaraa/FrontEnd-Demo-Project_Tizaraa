@@ -624,6 +624,36 @@ const Wrap = styled.div`
   margin-left: auto;
  }
 
+ /* promo codes */
+ .cp-promos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+ }
+ .cp-promo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1.5px dashed ${({ theme }) => theme.tz.color.line};
+  border-radius: 14px;
+ }
+ .cp-promo-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+ }
+ .cp-promo-off {
+  font-size: 18px;
+  font-weight: 800;
+  color: ${({ theme }) => theme.tz.color.ember};
+ }
+ .cp-promo small {
+  font-size: 12px;
+  color: ${({ theme }) => theme.tz.color.inkSoft};
+ }
+
  /* details */
  .cp-h {
   display: flex;
@@ -923,6 +953,27 @@ const CorporateCard = ({ profile }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [slug]);
 
+ // Coupons the shop made for all employees or for this employee (server filters them)
+ const [promos, setPromos] = useState<any[]>([]);
+ useEffect(() => {
+  let alive = true;
+  axios
+   .post("employee-details")
+   .then((res) => alive && setPromos(res.data?.data?.promo_codes ?? []))
+   .catch(() => {});
+  return () => {
+   alive = false;
+  };
+ }, []);
+ const copyPromo = async (code: string) => {
+  try {
+   await navigator.clipboard.writeText(code);
+   toast.success(`${code} copied`);
+  } catch {
+   toast.error("Couldn't copy");
+  }
+ };
+
  const stOf = (o: any) => String(o?.order_status ?? o?.status ?? "").toLowerCase();
  const readyOrders = (orders ?? []).filter((o) => ["processing", "ready_for_pickup", "packed"].includes(stOf(o)));
  const ready = { count: readyOrders.length, firstId: readyOrders[0]?.id };
@@ -1177,6 +1228,35 @@ th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#5e6678}.r
      </span>
      <Ico d={I.arrow} size={18} />
     </Link>
+   )}
+
+   {/* promo codes */}
+   {promos.length > 0 && (
+    <section className="cp-card" style={{ ["--d" as any]: 2 }} aria-label="My promo codes">
+     <h3 className="cp-h">My promo codes</h3>
+     <div className="cp-promos">
+      {promos.map((p) => (
+       <div key={p.code} className="cp-promo">
+        <div className="cp-promo-top">
+         <span className="cp-promo-off">{num(p.discount_value)}% off</span>
+         <button type="button" className="cp-copy" aria-label={`Copy code ${p.code}`} onClick={() => copyPromo(p.code)}>
+          <Ico d={I.copy} size={12} />
+         </button>
+        </div>
+        <b className="cp-code">{p.code}</b>
+        <small>
+         {p.selected_products ? "Selected products" : "All products"}
+         {p.max_discount_amount ? ` · up to ${currency(p.max_discount_amount)}` : ""}
+         {num(p.min_purchase_amount) > 0 ? ` · min ${currency(p.min_purchase_amount)}` : ""}
+        </small>
+        <small>
+         {p.uses_left} use{p.uses_left > 1 ? "s" : ""} left
+         {p.expires_at ? ` · till ${new Date(p.expires_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : " · no expiry"}
+        </small>
+       </div>
+      ))}
+     </div>
+    </section>
    )}
 
    {/* details */}
