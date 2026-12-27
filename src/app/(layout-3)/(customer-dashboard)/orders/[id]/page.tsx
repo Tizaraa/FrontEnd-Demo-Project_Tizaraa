@@ -600,6 +600,7 @@ export default function OrderDetails({ params }: IDParams) {
       // corporate shop or company-credit order (API flag); retail otherwise
       is_corporate: Boolean(raw.is_corporate),
       payment_status: raw.payment_status,
+      refund_status: raw.refund_status ?? "none",
       discount_amount: raw.discount_amount,
       promo_code: raw.promo_code,
       amount_percentage: String(raw.advance_payment_percent ?? 100),
@@ -1340,6 +1341,7 @@ export default function OrderDetails({ params }: IDParams) {
            returnStatus={returnDetails[0]?.return_status ?? null}
            returnRecord={returnDetails[0] ?? null}
            isCorporate={isCorporateInvoice}
+           refundStatus={order?.Order?.refund_status}
            timeline={(details as any).timeline ?? order?.Order?.timeline ?? []}
            paymentStatus={order?.Order?.payment_status}
            paymentMethod={order?.Order?.payment_method}

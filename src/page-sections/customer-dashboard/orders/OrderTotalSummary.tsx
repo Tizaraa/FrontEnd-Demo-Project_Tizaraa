@@ -23,6 +23,20 @@ const lineIn = keyframes`
  from { opacity: 0; transform: translateX(-6px); }
  to { opacity: 1; transform: none; }
 `;
+// Corporate online order: paid icon pops and draws its tick, unpaid icon pulses
+const payPop = keyframes`
+ 0% { transform: scale(0.5); }
+ 60% { transform: scale(1.15); }
+ 100% { transform: scale(1); }
+`;
+const tickDraw = keyframes`
+ from { stroke-dashoffset: 24; }
+ to { stroke-dashoffset: 0; }
+`;
+const duePulse = keyframes`
+ 0% { box-shadow: 0 0 0 0 var(--ts-pulse); }
+ 70%, 100% { box-shadow: 0 0 0 10px transparent; }
+`;
 const shine = keyframes`
  from { transform: translateX(-120%) skewX(-18deg); }
  to { transform: translateX(320%) skewX(-18deg); }
@@ -49,6 +63,25 @@ function useCountUp(target: number) {
  }, [target]);
  return v;
 }
+
+// Same window as the engine's corporate:cancel-unpaid-online (created_at + 30 min)
+const PAY_WINDOW_MS = 30 * 60 * 1000;
+
+// Milliseconds left until deadline, ticking every second; null when there is no deadline
+function useTimeLeft(deadline: number | null) {
+ const [now, setNow] = useState(() => Date.now());
+ useEffect(() => {
+  if (deadline === null) return;
+  const id = window.setInterval(() => setNow(Date.now()), 1000);
+  return () => window.clearInterval(id);
+ }, [deadline]);
+ return deadline === null ? null : Math.max(0, deadline - now);
+}
+
+const mmss = (ms: number) => {
+ const sec = Math.ceil(ms / 1000);
+ return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+};
 
 const Card = styled.section`
  padding: 20px;
@@ -357,6 +390,52 @@ const Card = styled.section`
   width: 18px;
   height: 18px;
  }
+ /* unpaid corporate online order: time left before the auto-cancel */
+ .ts-timer {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: ${({ theme }) => theme.tz.tone.warning.bg};
+  color: ${({ theme }) => theme.tz.tone.warning.fg};
+  font-size: 13px;
+  line-height: 1.45;
+ }
+ .ts-timer strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+ }
+ .ts-timer-bar {
+  height: 4px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: ${({ theme }) => theme.tz.color.paper};
+ }
+ .ts-timer-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: ${({ theme }) => theme.tz.tone.warning.fill};
+  transition: width 1s linear;
+ }
+ .ts-timer.is-urgent {
+  background: ${({ theme }) => theme.tz.tone.danger.bg};
+  color: ${({ theme }) => theme.tz.tone.danger.fg};
+ }
+ .ts-timer.is-urgent .ts-timer-bar i {
+  background: ${({ theme }) => theme.tz.tone.danger.fill};
+ }
+ .ts-status.is-anim.is-paid .ts-status-icon {
+  animation: ${payPop} 480ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+ }
+ .ts-status.is-anim.is-paid .ts-status-icon path {
+  stroke-dasharray: 24;
+  animation: ${tickDraw} 500ms 260ms ease-out both;
+ }
+ .ts-status.is-anim.is-due .ts-status-icon {
+  --ts-pulse: ${({ theme }) => theme.tz.tone.warning.fill};
+  animation: ${duePulse} 1.8s ease-out infinite;
+ }
  .ts-status-text {
   display: flex;
   flex-direction: column;
@@ -468,7 +547,10 @@ const Card = styled.section`
  @media (prefers-reduced-motion: reduce) {
   &,
   .ts-lines > *,
-  .ts-save::after {
+  .ts-save::after,
+  .ts-status-icon,
+  .ts-status-icon path,
+  .ts-timer-bar i {
    animation: none;
   }
   .ts-collapse,
@@ -587,11 +669,25 @@ export default function OrderTotalSummary({ order, details, shopName }: Props) {
  const payTone = isPaid ? "is-paid" : isDue ? "is-due" : "";
  const method = methodInfo(order?.Order?.payment_method);
  // Online order cancelled/returned but SSLCommerz has not confirmed the refund yet (status is still "paid").
- const refundPending =
-  isPaid &&
-  method.label === "Online payment" &&
-  (cancelledCount + returnedCount > 0 || /cancel|return/i.test(order?.Order?.order_status ?? ""));
+ // Corporate online orders read the SSLCommerz ledger (API refund_status); retail keeps the old guess.
+ const refundPending = order?.Order?.is_corporate
+  ? order?.Order?.refund_status === "processing"
+  : isPaid &&
+    method.label === "Online payment" &&
+    (cancelledCount + returnedCount > 0 || /cancel|return/i.test(order?.Order?.order_status ?? ""));
  const itemQty = items.reduce((n, it) => n + Number(it.quantity ?? 0), 0);
+
+ // Corporate online order still unpaid and pending: the engine cancels it 30 min after placing
+ const placedAt = order?.Order?.createdAt ? new Date(order.Order.createdAt).getTime() : NaN;
+ const payDeadline =
+  order?.Order?.is_corporate &&
+  method.label === "Online payment" &&
+  /^unpaid$/i.test(order?.Order?.payment_status ?? "") &&
+  /pending/i.test(order?.Order?.status ?? "") &&
+  !Number.isNaN(placedAt)
+   ? placedAt + PAY_WINDOW_MS
+   : null;
+ const timeLeft = useTimeLeft(payDeadline);
 
  return (
   <Card aria-label="Payment summary" className={open ? undefined : "is-closed"}>
@@ -633,7 +729,7 @@ export default function OrderTotalSummary({ order, details, shopName }: Props) {
    </div>
 
    {/* The answer most people want first: how much, paid or not, and how */}
-   <div className={`ts-status ${payTone}`}>
+   <div className={`ts-status ${payTone}${order?.Order?.is_corporate && method.label === "Online payment" ? " is-anim" : ""}`}>
     <span className="ts-status-icon" aria-hidden="true">
      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       <path d={isPaid ? "M20 6 9 17l-5-5" : isDue ? "M12 8v4l3 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z" : method.icon} />
@@ -650,6 +746,21 @@ export default function OrderTotalSummary({ order, details, shopName }: Props) {
      {method.label}
     </span>
    </div>
+
+   {timeLeft !== null && (
+    <div className={`ts-timer${timeLeft <= 5 * 60 * 1000 ? " is-urgent" : ""}`} role="timer">
+     {timeLeft > 0 ? (
+      <>
+       Pay within <strong>{mmss(timeLeft)}</strong> or this order is cancelled automatically.
+      </>
+     ) : (
+      <>Payment time is over. This order is being cancelled automatically.</>
+     )}
+     <div className="ts-timer-bar" aria-hidden="true">
+      <i style={{ width: `${(timeLeft / PAY_WINDOW_MS) * 100}%` }} />
+     </div>
+    </div>
+   )}
 
    <div className="ts-collapse" id={bodyId} aria-hidden={!open}>
    <div className="ts-inner">

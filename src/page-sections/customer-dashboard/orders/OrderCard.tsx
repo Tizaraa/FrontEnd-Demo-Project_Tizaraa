@@ -24,6 +24,69 @@ const cardIn = keyframes`
  to { opacity: 1; transform: none; }
 `;
 
+// Paid / Unpaid badge for corporate online (SSLCommerz) orders
+const payPop = keyframes`
+ 0% { opacity: 0; transform: scale(0.6); }
+ 60% { opacity: 1; transform: scale(1.12); }
+ 100% { opacity: 1; transform: scale(1); }
+`;
+const checkDraw = keyframes`
+ from { stroke-dashoffset: 14; }
+ to { stroke-dashoffset: 0; }
+`;
+const waitRing = keyframes`
+ 0% { box-shadow: 0 0 0 0 currentColor; }
+ 70%, 100% { box-shadow: 0 0 0 6px transparent; }
+`;
+
+const PayBadge = styled(ToneChip)`
+ margin-top: 4px;
+ padding: 2px 8px;
+ font-size: 11px;
+ animation: ${payPop} 420ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+
+ svg {
+  width: 12px;
+  height: 12px;
+ }
+ svg path {
+  stroke-dasharray: 14;
+  animation: ${checkDraw} 420ms 220ms ease-out both;
+ }
+ .pb-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: ${waitRing} 1.6s ease-out infinite;
+ }
+
+ @media (max-width: 640px) {
+  margin: 0 0 0 6px;
+ }
+
+ ${({ theme }) => theme.tz.media.reducedMotion} {
+  animation: none;
+  svg path,
+  .pb-dot {
+   animation: none;
+  }
+ }
+`;
+
+type PayState = { label: string; tone: Tone; mark: "check" | "wait" | "none" };
+
+/** Paid or not, for a corporate order paid online; null for every other order. */
+function payState(order: any): PayState | null {
+ if (!order.is_corporate || (order.payment_method ?? "").toLowerCase() !== "sslcommerz") return null;
+ const ps = (order.payment_status ?? "").toLowerCase();
+ if (ps === "refunded") return { label: "Refunded", tone: "neutral", mark: "check" };
+ if (ps === "paid" || ps === "partially_refunded") return { label: "Paid", tone: "success", mark: "check" };
+ // Auto-cancelled before the money arrived: nothing is owed any more
+ if (normalizeStatus(order.status) === "cancelled") return { label: "Not paid", tone: "neutral", mark: "none" };
+ return { label: "Unpaid", tone: "warning", mark: "wait" };
+}
+
 const stagger = Array.from({ length: 12 }, (_, i) => `&:nth-child(${i + 1}) { animation-delay: ${i * 40}ms; }`).join("\n");
 
 const Card = styled(Link)<{ $tone: Tone }>`
@@ -123,6 +186,7 @@ const Card = styled(Link)<{ $tone: Tone }>`
 
  .oc-pay {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
@@ -342,6 +406,7 @@ export default function OrderCard({ order, href }: { order: any; href: string })
  const key = normalizeStatus(order.status);
  const activeTone = statusTone(order.status);
  const tracking = IN_PROGRESS.has(key);
+ const pay = payState(order);
 
  return (
   <Card href={href} $tone={activeTone}>
@@ -358,7 +423,20 @@ export default function OrderCard({ order, href }: { order: any; href: string })
     {order.item_count}
     <span className="oc-label"> {order.item_count === 1 ? "item" : "items"}</span>
    </span>
-   <span className="oc-cell oc-pay">{paymentLabel(order.payment_method)}</span>
+   <span className="oc-cell oc-pay">
+    {paymentLabel(order.payment_method)}
+    {pay && (
+     <PayBadge $tone={pay.tone}>
+      {pay.mark === "check" && (
+       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M20 6 9 17l-5-5" />
+       </svg>
+      )}
+      {pay.mark === "wait" && <span className="pb-dot" aria-hidden="true" />}
+      {pay.label}
+     </PayBadge>
+    )}
+   </span>
    <span className="oc-total">{currency(rowDisplayTotal(order))}</span>
    <span className="oc-status">
     {(buckets.length > 0 ? buckets : [{ label: statusLabel(order), count: order.item_count }]).map((bucket) => (

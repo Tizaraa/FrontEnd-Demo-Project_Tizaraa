@@ -144,6 +144,7 @@ export default function OrderDetails({ params }: IDParams) {
       is_corporate: Boolean(raw.is_corporate),
       buyer_name: raw.buyer_name ?? null,
       payment_status: raw.payment_status,
+      refund_status: raw.refund_status ?? "none",
       discount_amount: raw.discount_amount,
       promo_code: raw.promo_code,
       amount_percentage: String(raw.advance_payment_percent ?? 100),
@@ -605,6 +606,7 @@ export default function OrderDetails({ params }: IDParams) {
              returnStatus={returnDetails[0]?.return_status ?? null}
              returnRecord={returnDetails[0] ?? null}
              isCorporate={Boolean(order?.Order?.is_corporate) || order?.Order?.payment_method === "corporate_credit"}
+             refundStatus={order?.Order?.refund_status}
              timeline={(details as any).timeline ?? order?.Order?.timeline ?? []}
             />
             </Box>
@@ -614,7 +616,7 @@ export default function OrderDetails({ params }: IDParams) {
             {returnDetails.length > 0 &&
              returnDetails.map((ret: any) => (
               <Box key={ret.id} mx="16px" mt="16px">
-               <ReturnRequestCard ret={ret} />
+               <ReturnRequestCard ret={ret} refundStatus={order?.Order?.refund_status} />
               </Box>
              ))}
 
