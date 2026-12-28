@@ -972,6 +972,7 @@ export default function CorporatePaymentForm({
  };
  const [isHasLoading, setIsHasLoading] = useState(false);
  const [gatewayUrl, setGatewayUrl] = useState("");
+ const [payMinutes, setPayMinutes] = useState(30);
  const [isHasPayLoading, setIsHasPayLoading] = useState(false);
  const [isLoggedIn, setIsLoggedIn] = useState(false);
 
@@ -1129,8 +1130,9 @@ export default function CorporatePaymentForm({
       gateway: "sslcommerz",
      });
      redirectUrl = payRes.data?.redirect_url;
+     setPayMinutes(Number(payRes.data?.pay_window_minutes) || 30);
      if (!redirectUrl) {
-      toast.error("Payment could not be started. The unpaid order will be cancelled automatically in 30 minutes.");
+      toast.error("Payment could not be started. Try Pay again from My Orders before the unpaid order is cancelled automatically.");
      }
     }
 
@@ -1744,7 +1746,7 @@ export default function CorporatePaymentForm({
      </Button>
     </Grid>
    </Grid>
-   {gatewayUrl && <PaymentGatewayModal url={gatewayUrl} />}
+   {gatewayUrl && <PaymentGatewayModal url={gatewayUrl} minutes={payMinutes} />}
   </Fragment>
  );
 }

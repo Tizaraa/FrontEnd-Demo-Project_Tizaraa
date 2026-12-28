@@ -4,6 +4,7 @@ import Link from "next/link";
 import { format } from "date-fns";
 import styled, { keyframes } from "styled-components";
 import { currency } from "@utils/utils";
+import PayAgainButton from "@component/PayAgainButton";
 import { ToneChip, Tone } from "../ui";
 import { buildStatusBuckets, normalizeStatus, rowDisplayTotal, statusLabel } from "./orderRowStatus";
 
@@ -435,6 +436,9 @@ export default function OrderCard({ order, href }: { order: any; href: string })
       {pay.mark === "wait" && <span className="pb-dot" aria-hidden="true" />}
       {pay.label}
      </PayBadge>
+    )}
+    {pay?.label === "Unpaid" && order.pay_deadline && Date.parse(order.pay_deadline) > Date.now() && (
+     <PayAgainButton orderId={order.id} />
     )}
    </span>
    <span className="oc-total">{currency(rowDisplayTotal(order))}</span>
