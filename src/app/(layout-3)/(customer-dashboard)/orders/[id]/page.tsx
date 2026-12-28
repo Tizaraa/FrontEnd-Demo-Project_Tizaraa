@@ -601,6 +601,9 @@ export default function OrderDetails({ params }: IDParams) {
       is_corporate: Boolean(raw.is_corporate),
       payment_status: raw.payment_status,
       refund_status: raw.refund_status ?? "none",
+      id: raw.id,
+      // ISO time an unpaid corporate online order auto-cancels (API); null when not payable
+      pay_deadline: raw.pay_deadline ?? null,
       discount_amount: raw.discount_amount,
       promo_code: raw.promo_code,
       amount_percentage: String(raw.advance_payment_percent ?? 100),

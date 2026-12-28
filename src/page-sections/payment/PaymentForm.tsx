@@ -301,6 +301,7 @@ export default function PaymentForm() {
  const [paymentMethod, setPaymentMethod] = useState<string>("");
  const [isHasLoading, setIsHasLoading] = useState(false);
  const [gatewayUrl, setGatewayUrl] = useState("");
+ const [payMinutes, setPayMinutes] = useState(30);
  const [isHasPayLoading, setIsHasPayLoading] = useState(false);
  const [isLoggedIn, setIsLoggedIn] = useState(false);
 
@@ -406,6 +407,7 @@ export default function PaymentForm() {
 
    const redirectUrl = payRes.data?.redirect_url;
    if (redirectUrl) {
+    setPayMinutes(Number(payRes.data?.pay_window_minutes) || 30);
     setGatewayUrl(redirectUrl);
    } else {
     toast.error("Payment initiation failed. No redirect URL received.");
@@ -606,7 +608,7 @@ export default function PaymentForm() {
      {missing}
     </p>
    )}
-   {gatewayUrl && <PaymentGatewayModal url={gatewayUrl} />}
+   {gatewayUrl && <PaymentGatewayModal url={gatewayUrl} minutes={payMinutes} />}
   </PayShell>
  );
 }

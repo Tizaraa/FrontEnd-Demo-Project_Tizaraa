@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import styled, { keyframes } from "styled-components";
 import { currency } from "@utils/utils";
+import PayAgainButton from "@component/PayAgainButton";
 
 // Payment summary for one shop's part of an order: money lines, total, and
 // payment method / status chips. Calculations are unchanged from before.
@@ -63,9 +64,6 @@ function useCountUp(target: number) {
  }, [target]);
  return v;
 }
-
-// Same window as the engine's corporate:cancel-unpaid-online (created_at + 30 min)
-const PAY_WINDOW_MS = 30 * 60 * 1000;
 
 // Milliseconds left until deadline, ticking every second; null when there is no deadline
 function useTimeLeft(deadline: number | null) {
@@ -677,16 +675,11 @@ export default function OrderTotalSummary({ order, details, shopName }: Props) {
     (cancelledCount + returnedCount > 0 || /cancel|return/i.test(order?.Order?.order_status ?? ""));
  const itemQty = items.reduce((n, it) => n + Number(it.quantity ?? 0), 0);
 
- // Corporate online order still unpaid and pending: the engine cancels it 30 min after placing
+ // Corporate online order still unpaid and pending: API sends when the engine cancels it (admin-set minutes)
  const placedAt = order?.Order?.createdAt ? new Date(order.Order.createdAt).getTime() : NaN;
- const payDeadline =
-  order?.Order?.is_corporate &&
-  method.label === "Online payment" &&
-  /^unpaid$/i.test(order?.Order?.payment_status ?? "") &&
-  /pending/i.test(order?.Order?.status ?? "") &&
-  !Number.isNaN(placedAt)
-   ? placedAt + PAY_WINDOW_MS
-   : null;
+ const deadlineAt = order?.Order?.pay_deadline ? new Date(order.Order.pay_deadline).getTime() : NaN;
+ const payDeadline = Number.isNaN(deadlineAt) ? null : deadlineAt;
+ const payWindowMs = Number.isNaN(placedAt) || payDeadline === null ? 1 : Math.max(1, payDeadline - placedAt);
  const timeLeft = useTimeLeft(payDeadline);
 
  return (
@@ -757,8 +750,9 @@ export default function OrderTotalSummary({ order, details, shopName }: Props) {
       <>Payment time is over. This order is being cancelled automatically.</>
      )}
      <div className="ts-timer-bar" aria-hidden="true">
-      <i style={{ width: `${(timeLeft / PAY_WINDOW_MS) * 100}%` }} />
+      <i style={{ width: `${Math.min(100, (timeLeft / payWindowMs) * 100)}%` }} />
      </div>
+     {timeLeft > 0 && order?.Order?.id && <PayAgainButton orderId={order.Order.id} />}
     </div>
    )}
 
