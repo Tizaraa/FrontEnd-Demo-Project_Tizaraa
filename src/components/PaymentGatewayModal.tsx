@@ -208,7 +208,7 @@ function openPaymentWindow(url: string): Window | null {
 // Not an iframe: bKash and some bank pages refuse to be framed ("refused to connect").
 // The backend callback redirects to our own /orders page; once the window lands on
 // our origin its URL becomes readable, and we move this tab there.
-export default function PaymentGatewayModal({ url }: { url: string }) {
+export default function PaymentGatewayModal({ url, minutes = 30 }: { url: string; minutes?: number }) {
  const winRef = useRef<Window | null>(null);
  const [ready, setReady] = useState(false);
 
@@ -293,7 +293,7 @@ export default function PaymentGatewayModal({ url }: { url: string }) {
      </div>
 
      <p className="pg-note" role="note">
-      <strong>Please pay within 30 minutes.</strong> If the payment is not completed in 30 minutes, your order
+      <strong>Please pay within {minutes} minutes.</strong> If the payment is not completed in {minutes} minutes, your order
       will be cancelled automatically.
      </p>
      <button type="button" className="pg-primary" onClick={reopen}>
